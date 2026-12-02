@@ -280,7 +280,7 @@ export const SlideView: React.FC<SlideViewProps> = ({
             >
               <span className="opacity-90">⚡ Made with</span>
               <span className="underline decoration-dotted font-extrabold" style={{ color: theme.accentColor }}>
-                carouselstudio-seven.vercel.app
+                carousel.navyahq.com
               </span>
             </div>
           ) : (

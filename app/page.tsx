@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import confetti from 'canvas-confetti';
 import { Wand2, Eye } from 'lucide-react';
 import { CarouselData, Slide, ThemeId, CreatorProfile } from '@/types/carousel';
@@ -378,6 +379,27 @@ export default function Home() {
         statusMessage={exportProgress.message}
         isComplete={exportProgress.isComplete}
       />
+
+      {/* Minimal Compliance & Trust Footer */}
+      <footer className="border-t border-slate-900 bg-slate-950/80 py-3 px-4 text-center text-[11px] text-slate-500">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <span>© 2026 CarouselStudio by NavyaHQ • All rights reserved</span>
+          <div className="flex items-center gap-4">
+            <Link href="/privacy" className="hover:text-slate-300 transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-slate-300 transition-colors">
+              Terms
+            </Link>
+            <Link href="/refund" className="hover:text-slate-300 transition-colors">
+              Refund Policy
+            </Link>
+            <a href="mailto:qsceshivam@gmail.com" className="hover:text-slate-300 transition-colors">
+              Support
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

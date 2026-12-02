@@ -1,8 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Crown, Check, X, ExternalLink, KeyRound, AlertCircle } from 'lucide-react';
-import { PAYMENT_CONFIG, validateUnlockCode, FREE_DAILY_EXPORT_LIMIT } from '@/lib/payment-config';
+import { Crown, Check, X, Loader2, ShieldCheck, AlertCircle, Lock } from 'lucide-react';
+import { PAYMENT_CONFIG, FREE_DAILY_EXPORT_LIMIT } from '@/lib/payment-config';
+
+declare global {
+  interface Window {
+    Razorpay: any;
+  }
+}
 
 interface ProModalProps {
   isOpen: boolean;
@@ -12,6 +18,21 @@ interface ProModalProps {
   limitReached?: boolean;
 }
 
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window !== 'undefined' && window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export const ProModal: React.FC<ProModalProps> = ({
   isOpen,
   onClose,
@@ -19,21 +40,92 @@ export const ProModal: React.FC<ProModalProps> = ({
   onUnlockPro,
   limitReached = false,
 }) => {
-  const [unlockInput, setUnlockInput] = useState('');
+  const [loadingPlan, setLoadingPlan] = useState<'microPass' | 'annual' | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   if (!isOpen) return null;
 
-  const handleVerifyCode = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCheckout = async (planKey: 'microPass' | 'annual') => {
     setErrorMsg('');
-    const result = validateUnlockCode(unlockInput);
-    if (result.valid) {
-      onUnlockPro(result.durationHours);
-      setUnlockInput('');
-      onClose();
-    } else {
-      setErrorMsg('Invalid Payment ID or code. Paste your Razorpay Payment ID (e.g. pay_...) from your receipt.');
+    setLoadingPlan(planKey);
+
+    try {
+      const orderRes = await fetch('/api/razorpay/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: planKey }),
+      });
+
+      const orderData = await orderRes.json();
+
+      // If Razorpay API keys are not configured on server yet, fallback to Payment Link
+      if (orderRes.status === 503 && orderData.fallback) {
+        window.open(PAYMENT_CONFIG[planKey].checkoutUrl, '_blank', 'noopener,noreferrer');
+        setLoadingPlan(null);
+        return;
+      }
+
+      if (!orderRes.ok) {
+        throw new Error(orderData.error || 'Could not initiate payment');
+      }
+
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded) {
+        throw new Error('Failed to load Razorpay Checkout. Please check your internet connection.');
+      }
+
+      const options = {
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        name: 'CarouselStudio by NavyaHQ',
+        description: orderData.planName,
+        order_id: orderData.orderId,
+        theme: {
+          color: '#2563eb',
+        },
+        handler: async function (response: any) {
+          try {
+            const verifyRes = await fetch('/api/razorpay/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                plan: planKey,
+              }),
+            });
+
+            const verifyData = await verifyRes.json();
+            if (verifyRes.ok && verifyData.verified) {
+              onUnlockPro(verifyData.durationHours || orderData.durationHours);
+              onClose();
+            } else {
+              setErrorMsg(verifyData.error || 'Payment verification failed. Contact support.');
+            }
+          } catch {
+            setErrorMsg('Error verifying payment. Please contact qsceshivam@gmail.com');
+          } finally {
+            setLoadingPlan(null);
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            setLoadingPlan(null);
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on('payment.failed', function (response: any) {
+        setErrorMsg(response?.error?.description || 'Payment failed. Please try again.');
+        setLoadingPlan(null);
+      });
+      rzp.open();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to start checkout');
+      setLoadingPlan(null);
     }
   };
 
@@ -54,8 +146,10 @@ export const ProModal: React.FC<ProModalProps> = ({
           <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
             <AlertCircle className="h-4 w-4 shrink-0 text-rose-400 mt-0.5" />
             <div>
-              <span className="font-bold block">Daily Free Limit Reached ({FREE_DAILY_EXPORT_LIMIT}/{FREE_DAILY_EXPORT_LIMIT} PDFs)</span>
-              <span>Upgrade to Pro for unlimited high-DPI PDF exports & zero watermark!</span>
+              <span className="font-bold block">
+                Daily Free Limit Reached ({FREE_DAILY_EXPORT_LIMIT}/{FREE_DAILY_EXPORT_LIMIT} PDFs)
+              </span>
+              <span>Upgrade to Pro for unlimited high-DPI PDF exports &amp; zero watermark!</span>
             </div>
           </div>
         )}
@@ -79,11 +173,11 @@ export const ProModal: React.FC<ProModalProps> = ({
         {/* Feature List */}
         <div className="mt-4 space-y-2.5 rounded-2xl border border-slate-800 bg-slate-950/60 p-4 text-xs">
           {[
-            'Remove "Made with CarouselStudio" watermark completely',
+            'Remove "Made with carousel.navyahq.com" watermark completely',
             `Unlimited 4:5 High-DPI PDF Exports (Free tier: ${FREE_DAILY_EXPORT_LIMIT}/day)`,
             'Unlock all 8 Premium Themes (Indigo, Emerald, Swiss, Sunset, Nordic)',
             'Unlock Editorial Serif & Tech Mono typography styles',
-            'Custom Creator Avatar & Branding on every slide',
+            'Instant activation right inside this window — zero redirects',
           ].map((feat, i) => (
             <div key={i} className="flex items-center gap-2.5 text-slate-300">
               <div className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
@@ -93,6 +187,13 @@ export const ProModal: React.FC<ProModalProps> = ({
             </div>
           ))}
         </div>
+
+        {/* Error Message */}
+        {errorMsg && (
+          <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+            {errorMsg}
+          </div>
+        )}
 
         {/* Pricing Options */}
         <div className="mt-5 grid grid-cols-2 gap-3">
@@ -106,15 +207,18 @@ export const ProModal: React.FC<ProModalProps> = ({
               </div>
               <p className="mt-1.5 text-[10px] text-slate-400">24 hours unlimited Pro access</p>
             </div>
-            <a
-              href={PAYMENT_CONFIG.microPass.checkoutUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-3 flex items-center justify-center gap-1 w-full text-center rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs py-2.5 transition-all border border-slate-700"
+            <button
+              onClick={() => handleCheckout('microPass')}
+              disabled={loadingPlan !== null || isPro}
+              className="mt-3 flex items-center justify-center gap-1.5 w-full text-center rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs py-2.5 transition-all border border-slate-700 disabled:opacity-50"
             >
-              <span>Get 24h Pass</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
+              {loadingPlan === 'microPass' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Lock className="h-3 w-3" />
+              )}
+              <span>{loadingPlan === 'microPass' ? 'Opening...' : 'Pay ₹99 (GPay/UPI)'}</span>
+            </button>
           </div>
 
           {/* 1-Year Pro Pass */}
@@ -130,52 +234,32 @@ export const ProModal: React.FC<ProModalProps> = ({
               </div>
               <p className="mt-1.5 text-[10px] text-slate-400">Full 365 days • Pay once a year</p>
             </div>
-            <a
-              href={PAYMENT_CONFIG.annual.checkoutUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-3 flex items-center justify-center gap-1 w-full text-center rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-slate-950 font-bold text-xs py-2.5 shadow-md transition-all"
+            <button
+              onClick={() => handleCheckout('annual')}
+              disabled={loadingPlan !== null || isPro}
+              className="mt-3 flex items-center justify-center gap-1.5 w-full text-center rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:brightness-110 text-slate-950 font-bold text-xs py-2.5 shadow-md transition-all disabled:opacity-50"
             >
-              <span>Get 1-Year Pass</span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
+              {loadingPlan === 'annual' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Lock className="h-3 w-3" />
+              )}
+              <span>{loadingPlan === 'annual' ? 'Opening...' : 'Pay ₹499 (GPay/UPI)'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Payment Verification / Unlock Code */}
-        {!isPro ? (
-          <form onSubmit={handleVerifyCode} className="mt-5 rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-2">
-              <KeyRound className="h-3.5 w-3.5 text-amber-400" />
-              <span>Already paid? Activate Pro with your Razorpay Payment ID:</span>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={unlockInput}
-                onChange={(e) => setUnlockInput(e.target.value)}
-                placeholder="e.g. pay_Q3x8abc123..."
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 transition-colors shrink-0"
-              >
-                Activate
-              </button>
-            </div>
-            {errorMsg && <p className="mt-1.5 text-[11px] text-rose-400">{errorMsg}</p>}
-          </form>
-        ) : (
+        {isPro && (
           <div className="mt-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center text-xs font-semibold text-emerald-300">
-            ✓ Pro Mode is currently active in your browser!
+            ✓ Pro Mode is active! Enjoy unlimited watermark-free exports.
           </div>
         )}
 
-        {/* Footer Note */}
-        <p className="mt-4 text-center text-[11px] text-slate-500">
-          Instant UPI (Google Pay, PhonePe, Paytm) & Cards accepted via Razorpay.
-        </p>
+        {/* Trust Footer */}
+        <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+          <span>256-bit Encrypted Checkout by Razorpay • Instant Auto-Unlock</span>
+        </div>
       </div>
     </div>
   );
