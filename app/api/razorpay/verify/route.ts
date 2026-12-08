@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
-
-const PLAN_DURATION: Record<string, number> = {
-  microPass: 24,
-  annual: 24 * 365,
-};
+import {
+  PLAN_PRICING,
+  fetchRazorpayPayment,
+  findProByPaymentId,
+  generateLicenseKey,
+  normalizeEmail,
+  saveProRecord,
+  ProRecord,
+} from '@/lib/pro-store';
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,6 +18,7 @@ export async function POST(req: NextRequest) {
       razorpay_payment_id,
       razorpay_signature,
       plan,
+      email: clientEmail,
     } = body || {};
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
@@ -50,10 +55,61 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Check if already recorded (idempotent verification)
+    const existing = await findProByPaymentId(razorpay_payment_id).catch(() => null);
+    if (existing) {
+      return NextResponse.json({
+        verified: true,
+        paymentId: existing.paymentId,
+        email: existing.email,
+        licenseKey: existing.licenseKey,
+        plan: existing.plan,
+        durationHours: existing.durationHours,
+        expiresAt: existing.expiresAt,
+        persistedToCloud: true,
+      });
+    }
+
+    // Fetch Razorpay payment details to capture payer email reliably
+    const rzpPayment = await fetchRazorpayPayment(razorpay_payment_id).catch(() => null);
+    const resolvedEmail =
+      (typeof clientEmail === 'string' && clientEmail.includes('@')
+        ? normalizeEmail(clientEmail)
+        : undefined) ||
+      (rzpPayment?.email ? normalizeEmail(rzpPayment.email) : undefined) ||
+      (rzpPayment?.notes?.email ? normalizeEmail(rzpPayment.notes.email) : undefined);
+
+    const planKey: 'microPass' | 'annual' =
+      plan === 'annual' ? 'annual' : 'microPass';
+    const durationHours = PLAN_PRICING[planKey].durationHours;
+    const createdAt = Date.now();
+    const expiresAt = createdAt + durationHours * 60 * 60 * 1000;
+
+    const record: ProRecord = {
+      email: resolvedEmail,
+      paymentId: razorpay_payment_id,
+      orderId: razorpay_order_id,
+      plan: planKey,
+      durationHours,
+      expiresAt,
+      licenseKey: generateLicenseKey(),
+      createdAt,
+    };
+
+    const persistedToCloud = await saveProRecord(record).catch((err) => {
+      console.error('Failed to persist Pro record to Upstash Redis:', err);
+      return false;
+    });
+
     return NextResponse.json({
       verified: true,
-      paymentId: razorpay_payment_id,
-      durationHours: PLAN_DURATION[plan] || 24,
+      paymentId: record.paymentId,
+      email: record.email,
+      licenseKey: record.licenseKey,
+      plan: record.plan,
+      durationHours: record.durationHours,
+      expiresAt: record.expiresAt,
+      persistedToCloud,
     });
   } catch (err: any) {
     return NextResponse.json(

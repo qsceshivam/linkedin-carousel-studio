@@ -33,26 +33,3 @@ export const PAYMENT_CONFIG = {
   },
 };
 
-/**
- * Validates a Razorpay Payment ID (starts with pay_) or an official unlock code.
- */
-export function validateUnlockCode(input: string): { valid: boolean; durationHours: number } {
-  const code = input.trim();
-  if (!code) return { valid: false, durationHours: 0 };
-
-  // Official Razorpay Payment ID format (e.g., pay_P8x7abc123XYZ)
-  if (/^pay_[A-Za-z0-9]{10,20}$/.test(code)) {
-    return { valid: true, durationHours: 24 * 365 };
-  }
-
-  // Master / Partner unlock codes
-  const upper = code.toUpperCase();
-  if (upper === 'CSPRO2026' || upper === 'CAROUSELPRO') {
-    return { valid: true, durationHours: 24 * 365 };
-  }
-  if (upper === 'CSDAY99') {
-    return { valid: true, durationHours: 24 };
-  }
-
-  return { valid: false, durationHours: 0 };
-}

@@ -23,6 +23,12 @@ export default function Home() {
   const [slideCount, setSlideCount] = useState<number>(7);
   const [apiKey, setApiKey] = useState<string>('');
   const [isPro, setIsPro] = useState<boolean>(false);
+  const [proMeta, setProMeta] = useState<{
+    email?: string;
+    licenseKey?: string;
+    paymentId?: string;
+    expiresAt?: number;
+  } | null>(null);
   const [mobileTab, setMobileTab] = useState<'editor' | 'preview'>('editor');
 
   // Loading & Export States
@@ -41,7 +47,7 @@ export default function Home() {
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
   const [limitReached, setLimitReached] = useState<boolean>(false);
 
-  // Initialize from localStorage & Payment Return
+  // Initialize from localStorage
   useEffect(() => {
     const savedKey = localStorage.getItem('gemini_api_key');
     if (savedKey) setApiKey(savedKey);
@@ -51,18 +57,18 @@ export default function Home() {
     if (savedPro === 'true') {
       if (!proExpiresAt || Number(proExpiresAt) > Date.now()) {
         setIsPro(true);
+        const savedMeta = localStorage.getItem('carousel_pro_meta');
+        if (savedMeta) {
+          try {
+            setProMeta(JSON.parse(savedMeta));
+          } catch {
+            // ignore malformed meta
+          }
+        }
       } else {
         localStorage.removeItem('carousel_is_pro');
         localStorage.removeItem('carousel_pro_expires_at');
-      }
-    }
-
-    // Auto-unlock if returning from Razorpay checkout (?payment=success or ?session=pro)
-    if (typeof window !== 'undefined') {
-      const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get('payment') === 'success' || urlParams.get('session') === 'pro') {
-        handleUnlockPro(24 * 365);
-        window.history.replaceState({}, document.title, window.location.pathname);
+        localStorage.removeItem('carousel_pro_meta');
       }
     }
   }, []);
@@ -76,12 +82,23 @@ export default function Home() {
     }
   };
 
-  const handleUnlockPro = (durationHours: number) => {
-    const expiresAt = Date.now() + durationHours * 60 * 60 * 1000;
+  const handleUnlockPro = (
+    durationHours: number,
+    meta?: { email?: string; licenseKey?: string; paymentId?: string; expiresAt?: number }
+  ) => {
+    const expiresAt = meta?.expiresAt || Date.now() + durationHours * 60 * 60 * 1000;
+    const nextMeta = {
+      email: meta?.email,
+      licenseKey: meta?.licenseKey,
+      paymentId: meta?.paymentId,
+      expiresAt,
+    };
     setIsPro(true);
+    setProMeta(nextMeta);
     setLimitReached(false);
     localStorage.setItem('carousel_is_pro', 'true');
     localStorage.setItem('carousel_pro_expires_at', String(expiresAt));
+    localStorage.setItem('carousel_pro_meta', JSON.stringify(nextMeta));
     confetti({
       particleCount: 100,
       spread: 80,
@@ -367,6 +384,7 @@ export default function Home() {
           setLimitReached(false);
         }}
         isPro={isPro}
+        proMeta={proMeta}
         onUnlockPro={handleUnlockPro}
         limitReached={limitReached}
       />

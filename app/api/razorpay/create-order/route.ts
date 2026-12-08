@@ -1,22 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-
-const PLAN_PRICING = {
-  microPass: {
-    amount: 9900, // ₹99 in paise
-    name: 'CarouselStudio 24-Hour Pro Pass',
-    durationHours: 24,
-  },
-  annual: {
-    amount: 49900, // ₹499 in paise
-    name: 'CarouselStudio 1-Year Pro Pass',
-    durationHours: 24 * 365,
-  },
-} as const;
+import { PLAN_PRICING, normalizeEmail } from '@/lib/pro-store';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const planKey = body?.plan as keyof typeof PLAN_PRICING;
+    const rawEmail = typeof body?.email === 'string' ? body.email.trim() : '';
 
     if (!planKey || !PLAN_PRICING[planKey]) {
       return NextResponse.json({ error: 'Invalid plan selected' }, { status: 400 });
@@ -48,6 +37,7 @@ export async function POST(req: NextRequest) {
         notes: {
           plan: planKey,
           product: 'CarouselStudio',
+          ...(rawEmail ? { email: normalizeEmail(rawEmail) } : {}),
         },
       }),
     });
