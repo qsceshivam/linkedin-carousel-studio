@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ThemeId, CreatorProfile, FontStyle } from '@/types/carousel';
 import { THEMES } from '@/lib/themes';
 import { PRO_THEME_IDS, PRO_FONT_STYLES } from '@/lib/payment-config';
@@ -92,6 +92,24 @@ export const EditorControls: React.FC<EditorControlsProps> = ({
   onOpenPro,
 }) => {
   const [activeTab, setActiveTab] = useState<'prompt' | 'theme' | 'creator'>('prompt');
+  const [loadingStep, setLoadingStep] = useState(0);
+
+  const loadingMessages = [
+    'Crafting viral hook...',
+    'Writing actionable slides...',
+    'Polishing 4:5 layout...',
+  ];
+
+  useEffect(() => {
+    if (!isGenerating) {
+      setLoadingStep(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setLoadingStep((prev) => (prev + 1) % loadingMessages.length);
+    }, 1800);
+    return () => clearInterval(timer);
+  }, [isGenerating, loadingMessages.length]);
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -419,8 +437,8 @@ export const EditorControls: React.FC<EditorControlsProps> = ({
           disabled={isGenerating || !topic.trim()}
           className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-500 py-3 text-xs font-bold text-white shadow-lg shadow-blue-500/25 transition-all hover:brightness-110 disabled:opacity-50"
         >
-          <Sparkles className="h-4 w-4" />
-          <span>{isGenerating ? 'Generating Slides with Gemini...' : 'Generate Carousel ✨'}</span>
+          <Sparkles className={`h-4 w-4 ${isGenerating ? 'animate-spin' : ''}`} />
+          <span>{isGenerating ? loadingMessages[loadingStep] : 'Generate Carousel ✨'}</span>
         </button>
 
         <button
