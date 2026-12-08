@@ -2,6 +2,7 @@ import crypto from 'crypto';
 
 export interface ProRecord {
   email?: string;
+  phone?: string;
   paymentId: string;
   orderId?: string;
   plan: 'microPass' | 'annual' | 'promo';
@@ -32,6 +33,11 @@ export function isRedisConfigured(): boolean {
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
+}
+
+export function normalizePhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
 export function generateLicenseKey(): string {
@@ -84,6 +90,13 @@ export async function saveProRecord(record: ProRecord): Promise<boolean> {
     ops.push(redisCommand(['SET', emailKey, payload, 'EX', ttlSeconds]));
   }
 
+  if (record.phone) {
+    const normPhone = normalizePhone(record.phone);
+    if (normPhone.length >= 8) {
+      ops.push(redisCommand(['SET', `pro:phone:${normPhone}`, payload, 'EX', ttlSeconds]));
+    }
+  }
+
   await Promise.all(ops);
   return true;
 }
@@ -107,6 +120,12 @@ export async function findProByEmail(email: string): Promise<ProRecord | null> {
   return getRecordByKey(`pro:email:${normalizeEmail(email)}`);
 }
 
+export async function findProByPhone(phone: string): Promise<ProRecord | null> {
+  const norm = normalizePhone(phone);
+  if (norm.length < 8) return null;
+  return getRecordByKey(`pro:phone:${norm}`);
+}
+
 export async function findProByPaymentId(paymentId: string): Promise<ProRecord | null> {
   return getRecordByKey(`pro:payment:${paymentId.trim()}`);
 }
@@ -120,6 +139,7 @@ export async function fetchRazorpayPayment(paymentId: string): Promise<{
   status: string;
   amount: number;
   email?: string;
+  contact?: string;
   order_id?: string;
   created_at: number;
   notes?: Record<string, string>;

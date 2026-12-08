@@ -6,9 +6,11 @@ import {
   findProByEmail,
   findProByLicenseKey,
   findProByPaymentId,
+  findProByPhone,
   generateLicenseKey,
   isRedisConfigured,
   normalizeEmail,
+  normalizePhone,
   saveProRecord,
 } from '@/lib/pro-store';
 
@@ -119,7 +121,13 @@ export async function POST(req: NextRequest) {
       }
 
       const record: ProRecord = {
-        email: payment.email ? normalizeEmail(payment.email) : undefined,
+        email:
+          payment.email && !payment.email.endsWith('@razorpay.com')
+            ? normalizeEmail(payment.email)
+            : payment.notes?.email
+              ? normalizeEmail(payment.notes.email)
+              : undefined,
+        phone: payment.contact ? normalizePhone(payment.contact) : undefined,
         paymentId: payment.id,
         orderId: payment.order_id,
         plan: planKey,
@@ -170,7 +178,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'No active Pro pass found for this email. Try the exact email used during payment, or use your Razorpay Payment ID (pay_...).',
+            'No active Pro pass found for this email. Try your Mobile Number, Razorpay Payment ID (pay_...), or License Key.',
+        },
+        { status: 404 }
+      );
+    }
+
+    // 3b. Check Phone Number lookup in Upstash Redis (e.g. 9876543210 or +919876543210)
+    const digitsOnly = rawQuery.replace(/\D/g, '');
+    if (/^[\d\s+\-()]{8,16}$/.test(rawQuery) && digitsOnly.length >= 8) {
+      if (isRedisConfigured()) {
+        const record = await findProByPhone(rawQuery).catch(() => null);
+        if (record) {
+          return NextResponse.json({
+            restored: true,
+            email: record.email,
+            paymentId: record.paymentId,
+            licenseKey: record.licenseKey,
+            plan: record.plan,
+            expiresAt: record.expiresAt,
+            durationHours: Math.max(1, Math.ceil((record.expiresAt - Date.now()) / (3600 * 1000))),
+          });
+        }
+      }
+      return NextResponse.json(
+        {
+          error:
+            'No active Pro pass found for this mobile number. Try your Email or Razorpay Payment ID (pay_...).',
         },
         { status: 404 }
       );

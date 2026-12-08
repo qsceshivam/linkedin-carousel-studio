@@ -76,8 +76,8 @@ export const ProModal: React.FC<ProModalProps> = ({
     setSuccessMsg('');
     const trimmedEmail = emailInput.trim();
 
-    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setErrorMsg('Please enter a valid email address (used to restore Pro on any browser).');
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMsg('Please enter your email first so your Pro pass can be restored on any browser or phone.');
       return;
     }
 
@@ -365,13 +365,13 @@ export const ProModal: React.FC<ProModalProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-slate-400">
-              Enter the <strong>Email</strong> used during payment, your <strong>Razorpay Payment ID</strong> (e.g. <code className="text-slate-300">pay_...</code>), <strong>License Key</strong>, or a <strong>Promo Code</strong>.
+              Enter the <strong>Email</strong> or <strong>Mobile Number</strong> used during payment, your <strong>Razorpay Payment ID</strong> (<code className="text-slate-300">pay_...</code>), <strong>License Key</strong>, or a <strong>Promo Code</strong>.
             </p>
             <input
               type="text"
               value={restoreInput}
               onChange={(e) => setRestoreInput(e.target.value)}
-              placeholder="rahul@gmail.com or pay_P8x7abc123"
+              placeholder="Email, 10-digit Mobile, or pay_P8x7abc123"
               className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-xs text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
             />
             <button
@@ -390,7 +390,7 @@ export const ProModal: React.FC<ProModalProps> = ({
             <div className="mt-4">
               <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 mb-1.5">
                 <Mail className="h-3.5 w-3.5 text-blue-400" />
-                <span>Your Email (for multi-browser &amp; mobile restore)</span>
+                <span>Your Email <span className="text-rose-400">*</span> <span className="font-normal text-slate-400">(saves Pro across all browsers)</span></span>
               </label>
               <input
                 type="email"

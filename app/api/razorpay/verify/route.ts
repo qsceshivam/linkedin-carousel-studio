@@ -6,6 +6,7 @@ import {
   findProByPaymentId,
   generateLicenseKey,
   normalizeEmail,
+  normalizePhone,
   saveProRecord,
   ProRecord,
 } from '@/lib/pro-store';
@@ -76,8 +77,14 @@ export async function POST(req: NextRequest) {
       (typeof clientEmail === 'string' && clientEmail.includes('@')
         ? normalizeEmail(clientEmail)
         : undefined) ||
-      (rzpPayment?.email ? normalizeEmail(rzpPayment.email) : undefined) ||
+      (rzpPayment?.email && !rzpPayment.email.endsWith('@razorpay.com')
+        ? normalizeEmail(rzpPayment.email)
+        : undefined) ||
       (rzpPayment?.notes?.email ? normalizeEmail(rzpPayment.notes.email) : undefined);
+
+    const resolvedPhone = rzpPayment?.contact
+      ? normalizePhone(rzpPayment.contact)
+      : undefined;
 
     const planKey: 'microPass' | 'annual' =
       plan === 'annual' ? 'annual' : 'microPass';
@@ -87,6 +94,7 @@ export async function POST(req: NextRequest) {
 
     const record: ProRecord = {
       email: resolvedEmail,
+      phone: resolvedPhone,
       paymentId: razorpay_payment_id,
       orderId: razorpay_order_id,
       plan: planKey,
