@@ -80,8 +80,8 @@ Return ONLY a valid JSON object matching this schema:
   ]
 }`;
 
-  // Try Gemini models in order of modern availability
-  const models = ['gemini-2.5-flash', 'gemini-1.5-flash', 'gemini-2.0-flash'];
+  // Try current Gemini models in order of availability
+  const models = ['gemini-3.8-flash', 'gemini-2.5-flash'];
   let lastError: any = null;
 
   for (const model of models) {
